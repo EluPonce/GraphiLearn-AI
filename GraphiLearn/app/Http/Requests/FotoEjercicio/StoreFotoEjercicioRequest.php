@@ -16,8 +16,11 @@ class StoreFotoEjercicioRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'foto.mimes' => 'La foto debe estar en formato JPG o PNG.',
-            'foto.max' => 'La foto no puede superar los 5 MB.',
+            'foto.required' => 'Debes seleccionar o capturar una foto del ejercicio.',
+            'foto.file'     => 'El archivo seleccionado no es válido.',
+            'foto.mimes'    => 'La foto debe estar en formato JPG o PNG.',
+            'foto.max'      => 'La foto no puede superar los 5 MB.',
+            'foto.uploaded' => 'El servidor no pudo recibir la foto. El tamaño excede el límite permitido por PHP.',
         ];
     }
 }

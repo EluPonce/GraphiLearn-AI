@@ -36,6 +36,56 @@ function HojaConMarcas() {
   );
 }
 
+function comprimirImagen(file, maxDimension = 1600, calidad = 0.85) {
+  return new Promise((resolve) => {
+    if (!file || !file.type.startsWith('image/')) {
+      resolve(file);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        canvas.toBlob((blob) => {
+          if (!blob) {
+            resolve(file);
+            return;
+          }
+          const compressed = new File([blob], file.name.replace(/\.[^/.]+$/, '') + '.jpg', {
+            type: 'image/jpeg',
+            lastModified: Date.now(),
+          });
+          resolve(compressed);
+        }, 'image/jpeg', calidad);
+      };
+      img.onerror = () => resolve(file);
+      img.src = e.target.result;
+    };
+    reader.onerror = () => resolve(file);
+    reader.readAsDataURL(file);
+  });
+}
+
 /**
  * Captura de un Ejercicio en 3 pasos: 1 Foto, 2 Análisis, 3 Valoración.
  * Carga el cuadro del trimestre para conocer el estado de la celda, la descripción del Ejercicio
@@ -112,11 +162,25 @@ export default function EvaluationCaptureView({ course, trimestre, inicial, onBa
 
   const rutaBase = evaluacion && `/api/v1/evaluaciones/${evaluacion.id}/estudiantes/${actual.id_estudiante}/ejercicios/${actual.ejercicio}`;
 
-  const elegirArchivo = (event) => {
+  const elegirArchivo = async (event) => {
     const file = event.target.files?.[0] || null;
     setError('');
-    setArchivo(file);
-    setVistaPrevia(file ? URL.createObjectURL(file) : '');
+    if (!file) {
+      setArchivo(null);
+      setVistaPrevia('');
+      return;
+    }
+    setSubiendo(true);
+    try {
+      const comprimido = await comprimirImagen(file);
+      setArchivo(comprimido);
+      setVistaPrevia(URL.createObjectURL(comprimido));
+    } catch (_) {
+      setArchivo(file);
+      setVistaPrevia(URL.createObjectURL(file));
+    } finally {
+      setSubiendo(false);
+    }
   };
 
   const subirFoto = async () => {
