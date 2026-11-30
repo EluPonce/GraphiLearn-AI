@@ -201,11 +201,20 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
         </div>
         {isAdmin && <div className="flex items-center gap-2.5">
           <button
+            type="button"
+            onClick={() => setIsExcelModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md shadow-emerald-100 transition-all active:scale-[0.98]"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Importar Lista (Excel / CSV)</span>
+          </button>
+          <button
+            type="button"
             onClick={openCreateModal}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md shadow-indigo-100 transition-all active:scale-[0.98]"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Nuevo estudiante</span>
+            <span>Nuevo estudiante</span>
           </button>
         </div>}
       </div>
