@@ -22,8 +22,9 @@ class CourseController extends Controller
             'gestion' => ['required', 'string', 'max:20'],
             'id_docente' => ['nullable', 'integer', 'exists:users,id'],
         ]);
-        $this->validateTeacher($data['id_docente'] ?? null, $request->user());
-        $course = Course::create($data + ['institution_id' => $request->user()->institution_id, 'active' => true]);
+        $institutionId = (int) ($request->user()->institution_id ?? \App\Models\Institution::first()?->id ?? 1);
+        $this->validateTeacher($data['id_docente'] ?? null, $institutionId);
+        $course = Course::create($data + ['institution_id' => $institutionId, 'active' => true]);
         return response()->json(['data' => new CourseResource($course->load('docente'))], 201);
     }
 
@@ -61,7 +62,8 @@ class CourseController extends Controller
             'id_docente' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
             'active' => ['sometimes', 'boolean'],
         ]);
-        if (array_key_exists('id_docente', $data)) $this->validateTeacher($data['id_docente'], $request->user());
+        $institutionId = (int) ($request->user()->institution_id ?? $course->institution_id ?? \App\Models\Institution::first()?->id ?? 1);
+        if (array_key_exists('id_docente', $data)) $this->validateTeacher($data['id_docente'], $institutionId);
         $course->update($data);
         return response()->json(['data' => new CourseResource($course->fresh('docente'))]);
     }
@@ -73,10 +75,10 @@ class CourseController extends Controller
         return response()->json(['message' => 'Curso desactivado.']);
     }
 
-    private function validateTeacher(?int $teacherId, User $administrator): void
+    private function validateTeacher(?int $teacherId, int $institutionId): void
     {
         if ($teacherId === null) return;
         $teacher = User::findOrFail($teacherId);
-        abort_unless($teacher->esDocente() && $teacher->active && (int) $teacher->institution_id === (int) $administrator->institution_id, 422, 'El docente debe estar activo y pertenecer a la institución.');
+        abort_unless($teacher->esDocente() && $teacher->active && (int) $teacher->institution_id === $institutionId, 422, 'El docente debe estar activo y pertenecer a la institución.');
     }
 }

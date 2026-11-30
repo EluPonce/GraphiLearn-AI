@@ -9,26 +9,26 @@ class CoursePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->esDocente() || $user->esDireccion();
+        return $user->esAdministrador() || $user->esDocente() || $user->esDireccion();
     }
 
     public function view(User $user, Course $course): bool
     {
-        return $user->puedeAccederAlCurso($course);
+        return $user->esAdministrador() || $user->puedeAccederAlCurso($course);
     }
 
     public function create(User $user): bool
     {
-        return false;
+        return $user->esAdministrador();
     }
 
     public function update(User $user, Course $course): bool
     {
-        return false;
+        return $user->esAdministrador();
     }
 
     public function delete(User $user, Course $course): bool
     {
-        return false;
+        return $user->esAdministrador();
     }
 }

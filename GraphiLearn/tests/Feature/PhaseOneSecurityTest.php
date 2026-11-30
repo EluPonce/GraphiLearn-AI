@@ -48,16 +48,16 @@ class PhaseOneSecurityTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_administrator_is_limited_to_model_version_management(): void
+    public function test_administrator_can_manage_models_courses_and_students(): void
     {
         $this->seed(DatabaseSeeder::class);
         $admin = User::where('rol', 'administrador')->firstOrFail();
         $token = $admin->createToken('admin')->plainTextToken;
         $this->withToken($token)->getJson('/api/v1/model-versions')->assertOk();
         auth()->forgetGuards();
-        $this->withToken($token)->getJson('/api/v1/cursos')->assertForbidden();
+        $this->withToken($token)->getJson('/api/v1/cursos')->assertOk();
         auth()->forgetGuards();
-        $this->withToken($token)->getJson('/api/v1/students')->assertForbidden();
+        $this->withToken($token)->getJson('/api/v1/students')->assertOk();
     }
 
     public function test_model_version_path_cannot_escape_ai_service_root(): void

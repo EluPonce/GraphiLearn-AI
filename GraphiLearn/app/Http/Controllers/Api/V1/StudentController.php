@@ -66,14 +66,14 @@ class StudentController extends Controller
         }
 
         // Si es docente, solo puede agregar estudiantes a sus propios cursos
-        if ($user->esDocente() && $course->id_docente !== $user->id) {
+        if ($user->esDocente() && (int) $course->id_docente !== (int) $user->id) {
             return response()->json([
                 'message' => 'No tiene permisos para asignar estudiantes a este curso.',
             ], 403);
         }
 
         // Si es administrador, solo puede agregar en su institución
-        if ($user->esAdministrador() && $user->institution_id && $course->institution_id !== $user->institution_id) {
+        if ($user->esAdministrador() && $user->institution_id && (int) $course->institution_id !== (int) $user->institution_id) {
             return response()->json([
                 'message' => 'El curso no pertenece a su institución.',
             ], 403);

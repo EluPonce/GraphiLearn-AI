@@ -11,9 +11,15 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-// GET cursos ("Mis cursos" de la docente) se define en evaluaciones.php.
-// Dirección consulta sus cursos en GET direccion/cursos. CourseController@index
-// se conserva sin ruta para no sobrescribir en silencio la lista del flujo nuevo.
-Route::middleware(['auth:sanctum', 'role:docente,direccion'])->group(function () {
+// Lectura: docentes, dirección y administrador pueden ver detalle de un curso
+// (GET cursos se define en evaluaciones.php para no duplicar)
+Route::middleware(['auth:sanctum', 'role:docente,direccion,administrador'])->group(function () {
     Route::get('cursos/{course}', [CourseController::class, 'show']);
+});
+
+// Escritura: solo el administrador puede crear, editar y eliminar cursos
+Route::middleware(['auth:sanctum', 'role:administrador'])->group(function () {
+    Route::post('cursos', [CourseController::class, 'store']);
+    Route::put('cursos/{course}', [CourseController::class, 'update']);
+    Route::delete('cursos/{course}', [CourseController::class, 'destroy']);
 });

@@ -9,31 +9,31 @@ class StudentPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->esDocente() || $user->esDireccion();
+        return $user->esAdministrador() || $user->esDocente() || $user->esDireccion();
     }
 
     public function view(User $user, Student $student): bool
     {
-        return $user->puedeAccederAlEstudiante($student);
+        return $user->esAdministrador() || $user->puedeAccederAlEstudiante($student);
     }
 
     public function create(User $user): bool
     {
-        return false;
+        return $user->esAdministrador() || $user->esDocente();
     }
 
     public function update(User $user, Student $student): bool
     {
-        return false;
+        return $user->esAdministrador() || $user->esDocente();
     }
 
     public function delete(User $user, Student $student): bool
     {
-        return false;
+        return $user->esAdministrador() || $user->esDocente();
     }
 
     public function restore(User $user, Student $student): bool
     {
-        return false;
+        return $user->esAdministrador() || $user->esDocente();
     }
 }

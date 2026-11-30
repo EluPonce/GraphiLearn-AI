@@ -10,7 +10,16 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth:sanctum', 'role:docente,direccion'])->group(function () {
+// Lectura: docentes, dirección y administrador pueden listar y ver estudiantes
+Route::middleware(['auth:sanctum', 'role:docente,direccion,administrador'])->group(function () {
     Route::get('students', [StudentController::class, 'index']);
     Route::get('students/{student}', [StudentController::class, 'show']);
+});
+
+// Escritura: administrador y docente pueden crear, editar, eliminar y restaurar
+Route::middleware(['auth:sanctum', 'role:administrador,docente'])->group(function () {
+    Route::post('students', [StudentController::class, 'store']);
+    Route::put('students/{student}', [StudentController::class, 'update']);
+    Route::delete('students/{student}', [StudentController::class, 'destroy']);
+    Route::patch('students/{student}/restore', [StudentController::class, 'restore']);
 });

@@ -31,8 +31,8 @@ class EvaluationFlowController extends Controller
     public function courses(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->esDocente(), 403);
-        $courses = $user->cursosAccesibles()->withCount('estudiantes')->with(['evaluaciones' => fn ($q) => $q->orderByDesc('trimestre')])->get();
+        abort_unless($user->esDocente() || $user->esAdministrador(), 403);
+        $courses = $user->cursosAccesibles()->withCount('estudiantes')->with(['evaluaciones' => fn ($q) => $q->orderByDesc('trimestre'), 'docente'])->get();
         $data = $courses->map(function (Course $course) {
             $current = $course->evaluaciones->first();
             $total = (int) $course->estudiantes_count;
@@ -42,6 +42,8 @@ class EvaluationFlowController extends Controller
                 'id' => $course->id, 'nombre' => $course->nombre, 'trimestre_actual' => $current?->trimestre,
                 'nivel' => $current?->nivel, 'estudiantes_completos' => $complete, 'total_estudiantes' => $total,
                 'evaluacion_id' => $current?->id,
+                'docente' => $course->docente ? ['id' => $course->docente->id, 'name' => $course->docente->name] : null,
+                'active' => $course->active,
             ];
         });
         return response()->json(['data' => $data]);

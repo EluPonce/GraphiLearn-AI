@@ -142,8 +142,8 @@ class GraphiLearnInitialBackendTest extends TestCase
             ->assertJsonCount(4, 'data');
     }
 
-    /** Administración de modelos no implica acceso a datos de estudiantes. */
-    public function test_admin_cannot_access_students_list(): void
+    /** Administrador gestiona datos institucionales de estudiantes. */
+    public function test_admin_can_access_students_list(): void
     {
         $this->seed(DatabaseSeeder::class);
 
@@ -153,20 +153,20 @@ class GraphiLearnInitialBackendTest extends TestCase
         $response = $this->withToken($token)
             ->getJson('/api/v1/students');
 
-        $response->assertForbidden();
+        $response->assertOk();
     }
 
     /**
-     * El administrador conserva su alcance exclusivo para versiones del modelo.
+     * El administrador gestiona los cursos de la institución.
      */
-    public function test_admin_cannot_access_courses(): void
+    public function test_admin_can_access_courses(): void
     {
         $this->seed(DatabaseSeeder::class);
 
         $admin = User::where('rol', 'administrador')->first();
         $adminToken = $admin->createToken('admin')->plainTextToken;
 
-        $this->withToken($adminToken)->getJson('/api/v1/cursos')->assertForbidden();
+        $this->withToken($adminToken)->getJson('/api/v1/cursos')->assertOk();
     }
 
     /**

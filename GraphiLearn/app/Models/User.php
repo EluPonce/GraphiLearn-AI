@@ -112,6 +112,10 @@ class User extends Authenticatable
             return false;
         }
 
+        if ($this->esAdministrador()) {
+            return $this->institution_id === null || (int) $course->institution_id === (int) $this->institution_id;
+        }
+
         if ($this->esDireccion()) {
             return $this->institution_id !== null
                 && (int) $course->institution_id === (int) $this->institution_id;
@@ -124,6 +128,13 @@ class User extends Authenticatable
     public function cursosAccesibles(): Builder
     {
         $query = Course::query();
+
+        if ($this->esAdministrador()) {
+            // Admin ve todos los cursos de su institución (o todos si no tiene institución)
+            return $this->institution_id
+                ? $query->where('institution_id', $this->institution_id)
+                : $query;
+        }
 
         if ($this->esDireccion()) {
             return $query->where('institution_id', $this->institution_id);
