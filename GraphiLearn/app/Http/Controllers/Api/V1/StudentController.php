@@ -194,17 +194,20 @@ class StudentController extends Controller
                     $rows = $this->parseXlsxFile($path);
                 }
 
-                // Si no se extrajeron filas de XLSX o el archivo es CSV/texto
+                // Si no se extrajeron filas de XLSX o el archivo es CSV/texto plano
                 if (empty($rows)) {
-                    $handle = fopen($path, 'r');
-                    if ($handle !== false) {
-                        while (($raw = fgetcsv($handle, 2000, ',')) !== false) {
-                            if (count($raw) === 1 && str_contains($raw[0], ';')) {
-                                $raw = str_getcsv($raw[0], ';');
+                    $content = @file_get_contents($path);
+                    if ($content !== false) {
+                        // Eliminar BOM UTF-8 si existe
+                        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content);
+                        $lines = preg_split('/\r\n|\r|\n/', $content);
+                        foreach ($lines as $line) {
+                            if (trim($line) === '') {
+                                continue;
                             }
-                            $rows[] = $raw;
+                            $delimiter = str_contains($line, ';') ? ';' : (str_contains($line, "\t") ? "\t" : ',');
+                            $rows[] = str_getcsv($line, $delimiter);
                         }
-                        fclose($handle);
                     }
                 }
 

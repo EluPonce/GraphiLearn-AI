@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
+import * as XLSX from 'xlsx';
 import {
   Users,
   Search,
@@ -34,7 +35,91 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
   const [excelCourseId, setExcelCourseId] = useState('');
   const [excelFile, setExcelFile] = useState(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [parsedPreview, setParsedPreview] = useState([]);
   const fileInputRef = useRef(null);
+
+  const handleFileChange = async (file) => {
+    setExcelFile(file);
+    setParsedPreview([]);
+    if (!file) return;
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: 'array' });
+      const sheetName = wb.SheetNames[0];
+      const sheet = wb.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+      if (!rows || rows.length === 0) return;
+
+      let nameCol = 0;
+      let lastNameCol = 1;
+      let dateCol = null;
+
+      const header = rows[0].map(c => String(c).toLowerCase().trim());
+      const hasHeader = header.some(h => h.includes('nombre') || h.includes('alumno') || h.includes('estudiante'));
+
+      let dataRows = rows;
+      if (hasHeader) {
+        dataRows = rows.slice(1);
+        header.forEach((col, idx) => {
+          if (col.includes('nacimiento') || col.includes('fecha')) dateCol = idx;
+          else if (col.includes('apellido')) lastNameCol = idx;
+          else if (col.includes('nombre') && !col.includes('curso')) nameCol = idx;
+        });
+      }
+
+      const extracted = [];
+      for (const row of dataRows) {
+        if (!row || !row[nameCol] || String(row[nameCol]).trim() === '') continue;
+
+        const firstCell = String(row[nameCol]).trim();
+        if (/ficticio|nota|total|resumen|observaci/i.test(firstCell) || firstCell.length > 80) continue;
+
+        let nombre = firstCell;
+        if (lastNameCol !== null && row[lastNameCol] && lastNameCol !== nameCol) {
+          const ap = String(row[lastNameCol]).trim();
+          if (ap) nombre += ' ' + ap;
+        }
+
+        let rawDate = dateCol !== null ? String(row[dateCol]).trim() : '';
+        if (!rawDate) {
+          for (let i = row.length - 1; i >= 0; i--) {
+            const val = String(row[i]).trim();
+            if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$|^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}$/.test(val) || (!isNaN(val) && Number(val) > 30000 && Number(val) < 60000)) {
+              rawDate = val;
+              break;
+            }
+          }
+        }
+
+        let formattedDate = '2020-01-01';
+        if (rawDate) {
+          if (!isNaN(rawDate) && Number(rawDate) > 30000 && Number(rawDate) < 60000) {
+            const excelEpoch = new Date(1899, 11, 30);
+            const d = new Date(excelEpoch.getTime() + Number(rawDate) * 86400000);
+            formattedDate = d.toISOString().split('T')[0];
+          } else {
+            const dmy = rawDate.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+            if (dmy) {
+              formattedDate = `${dmy[3]}-${String(dmy[2]).padStart(2, '0')}-${String(dmy[1]).padStart(2, '0')}`;
+            } else {
+              const ymd = rawDate.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+              if (ymd) {
+                formattedDate = `${ymd[1]}-${String(ymd[2]).padStart(2, '0')}-${String(ymd[3]).padStart(2, '0')}`;
+              }
+            }
+          }
+        }
+
+        extracted.push({ nombre, fecha_nacimiento: formattedDate });
+      }
+
+      setParsedPreview(extracted);
+    } catch (err) {
+      console.error('Error al analizar archivo en el navegador:', err);
+    }
+  };
 
   const refreshStudents = async () => {
     try {
@@ -167,17 +252,25 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
 
     setIsImporting(true);
     try {
-      const data = new FormData();
-      data.append('archivo', excelFile);
-      data.append('id_curso', excelCourseId);
-
-      const res = await axios.post('/api/v1/students/bulk', data, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      let res;
+      if (parsedPreview && parsedPreview.length > 0) {
+        res = await axios.post('/api/v1/students/bulk', {
+          id_curso: Number(excelCourseId),
+          estudiantes: parsedPreview,
+        });
+      } else {
+        const data = new FormData();
+        data.append('archivo', excelFile);
+        data.append('id_curso', excelCourseId);
+        res = await axios.post('/api/v1/students/bulk', data, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      }
 
       await refreshStudents();
       setIsExcelModalOpen(false);
       setExcelFile(null);
+      setParsedPreview([]);
       showFeedback(res.data?.message || 'Estudiantes importados exitosamente.', 'success');
     } catch (err) {
       showFeedback(err.response?.data?.message || 'Error al procesar el archivo de estudiantes.', 'error');
@@ -465,7 +558,7 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
               ref={fileInputRef}
               type="file"
               accept=".csv,.xlsx,.xls"
-              onChange={(e) => setExcelFile(e.target.files?.[0] || null)}
+              onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
               className="hidden"
             />
 
@@ -477,7 +570,7 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
               {excelFile ? (
                 <div>
                   <p className="text-sm font-bold text-slate-800">{excelFile.name}</p>
-                  <p className="text-xs text-emerald-700 font-mono mt-0.5">{(excelFile.size / 1024).toFixed(1)} KB - Listo para procesar</p>
+                  <p className="text-xs text-emerald-700 font-mono mt-0.5">{(excelFile.size / 1024).toFixed(1)} KB - Archivo cargado</p>
                 </div>
               ) : (
                 <div>
@@ -487,6 +580,18 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
               )}
             </div>
           </div>
+
+          {parsedPreview && parsedPreview.length > 0 && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-800 space-y-1">
+              <p className="font-bold flex items-center gap-1.5 text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{parsedPreview.length} estudiantes detectados listos para importar:</span>
+              </p>
+              <p className="text-emerald-700 font-medium">
+                {parsedPreview.slice(0, 5).map(s => s.nombre).join(', ')}{parsedPreview.length > 5 ? ` y ${parsedPreview.length - 5} más...` : ''}
+              </p>
+            </div>
+          )}
 
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
             <p className="font-bold text-slate-700">Estructura recomendada:</p>
