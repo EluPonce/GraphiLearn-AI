@@ -160,7 +160,7 @@ class StudentController extends Controller
     }
 
     /**
-     * Importación masiva de estudiantes para un curso (vía CSV o JSON).
+     * Importación masiva de estudiantes para un curso (vía CSV, XLSX o JSON).
      *
      * POST /api/v1/students/bulk
      */
@@ -168,98 +168,187 @@ class StudentController extends Controller
     {
         Gate::authorize('create', Student::class);
 
-        $user = $request->user();
-        $courseId = $request->input('id_curso');
-        abort_unless($courseId, 422, 'El curso es obligatorio.');
+        try {
+            $user = $request->user();
+            $courseId = $request->input('id_curso');
+            abort_unless($courseId, 422, 'El curso es obligatorio.');
 
-        $course = Course::findOrFail($courseId);
-        if (! $course->active || ! $user->puedeAccederAlCurso($course)) {
-            return response()->json(['message' => 'No tiene permisos para asignar estudiantes a este curso.'], 403);
-        }
-
-        if ($user->esDocente() && (int) $course->id_docente !== (int) $user->id) {
-            return response()->json(['message' => 'No tiene permisos para asignar estudiantes a este curso.'], 403);
-        }
-
-        $studentsToInsert = [];
-
-        if ($request->hasFile('archivo')) {
-            $file = $request->file('archivo');
-            $path = $file->getRealPath();
-            $handle = fopen($path, 'r');
-            if ($handle === false) {
-                return response()->json(['message' => 'No fue posible leer el archivo CSV.'], 422);
+            $course = Course::findOrFail($courseId);
+            if (! $course->active || ! $user->puedeAccederAlCurso($course)) {
+                return response()->json(['message' => 'No tiene permisos para asignar estudiantes a este curso.'], 403);
             }
 
-            $isHeader = true;
-            while (($row = fgetcsv($handle, 1000, ',')) !== false) {
-                if (count($row) === 1 && str_contains($row[0], ';')) {
-                    $row = str_getcsv($row[0], ';');
-                }
-
-                if ($isHeader) {
-                    $isHeader = false;
-                    continue;
-                }
-
-                if (empty($row[0])) {
-                    continue;
-                }
-
-                $nombre = trim($row[0]);
-                if (isset($row[2]) && ! empty(trim($row[2]))) {
-                    $nombre .= ' ' . trim($row[1]);
-                    $fechaNacimiento = trim($row[2]);
-                } else {
-                    $fechaNacimiento = isset($row[1]) ? trim($row[1]) : '2020-01-01';
-                }
-
-                if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $fechaNacimiento, $matches)) {
-                    $fechaNacimiento = sprintf('%04d-%02d-%02d', $matches[3], $matches[2], $matches[1]);
-                }
-
-                $studentsToInsert[] = [
-                    'nombre' => $nombre,
-                    'fecha_nacimiento' => $fechaNacimiento,
-                    'id_curso' => $course->id,
-                ];
+            if ($user->esDocente() && (int) $course->id_docente !== (int) $user->id) {
+                return response()->json(['message' => 'No tiene permisos para asignar estudiantes a este curso.'], 403);
             }
-            fclose($handle);
-        } elseif ($request->has('estudiantes') && is_array($request->input('estudiantes'))) {
-            $data = $request->validate([
-                'id_curso' => ['required', 'integer', 'exists:courses,id'],
-                'estudiantes' => ['required', 'array', 'min:1'],
-                'estudiantes.*.nombre' => ['required', 'string', 'max:255'],
-                'estudiantes.*.fecha_nacimiento' => ['required', 'date', 'before:today'],
-            ]);
 
-            foreach ($data['estudiantes'] as $item) {
-                $studentsToInsert[] = [
-                    'nombre' => $item['nombre'],
-                    'fecha_nacimiento' => $item['fecha_nacimiento'],
-                    'id_curso' => $course->id,
-                ];
+            $studentsToInsert = [];
+
+            if ($request->hasFile('archivo')) {
+                $file = $request->file('archivo');
+                $ext = strtolower($file->getClientOriginalExtension());
+                $path = $file->getRealPath();
+
+                $rows = [];
+                if ($ext === 'xlsx' || $ext === 'xls') {
+                    $rows = $this->parseXlsxFile($path);
+                }
+
+                // Si no se extrajeron filas de XLSX o el archivo es CSV/texto
+                if (empty($rows)) {
+                    $handle = fopen($path, 'r');
+                    if ($handle !== false) {
+                        while (($raw = fgetcsv($handle, 2000, ',')) !== false) {
+                            if (count($raw) === 1 && str_contains($raw[0], ';')) {
+                                $raw = str_getcsv($raw[0], ';');
+                            }
+                            $rows[] = $raw;
+                        }
+                        fclose($handle);
+                    }
+                }
+
+                // Omitir fila de cabecera si existe
+                if (! empty($rows) && preg_match('/nombre|alumno|estudiante/i', implode(' ', $rows[0]))) {
+                    array_shift($rows);
+                }
+
+                foreach ($rows as $row) {
+                    if (empty($row) || empty(trim($row[0] ?? ''))) {
+                        continue;
+                    }
+
+                    $nombre = trim($row[0]);
+                    if (isset($row[2]) && ! empty(trim($row[2]))) {
+                        $nombre .= ' ' . trim($row[1]);
+                        $rawDate = trim($row[2]);
+                    } else {
+                        $rawDate = isset($row[1]) ? trim($row[1]) : '2020-01-01';
+                    }
+
+                    $fechaNacimiento = $this->normalizeDate($rawDate);
+
+                    $studentsToInsert[] = [
+                        'nombre' => mb_substr($nombre, 0, 255),
+                        'fecha_nacimiento' => $fechaNacimiento,
+                        'id_curso' => $course->id,
+                    ];
+                }
+            } elseif ($request->has('estudiantes') && is_array($request->input('estudiantes'))) {
+                $data = $request->validate([
+                    'id_curso' => ['required', 'integer', 'exists:courses,id'],
+                    'estudiantes' => ['required', 'array', 'min:1'],
+                    'estudiantes.*.nombre' => ['required', 'string', 'max:255'],
+                    'estudiantes.*.fecha_nacimiento' => ['required', 'date', 'before:today'],
+                ]);
+
+                foreach ($data['estudiantes'] as $item) {
+                    $studentsToInsert[] = [
+                        'nombre' => trim($item['nombre']),
+                        'fecha_nacimiento' => $this->normalizeDate($item['fecha_nacimiento']),
+                        'id_curso' => $course->id,
+                    ];
+                }
+            } else {
+                return response()->json(['message' => 'Debe adjuntar un archivo (CSV o Excel) o una lista de estudiantes.'], 422);
             }
-        } else {
-            return response()->json(['message' => 'Debe adjuntar un archivo CSV o una lista de estudiantes.'], 422);
+
+            if (empty($studentsToInsert)) {
+                return response()->json(['message' => 'No se encontraron registros de estudiantes en el archivo. Revise el formato.'], 422);
+            }
+
+            $created = \Illuminate\Support\Facades\DB::transaction(function () use ($studentsToInsert) {
+                $results = [];
+                foreach ($studentsToInsert as $data) {
+                    $results[] = Student::create($data);
+                }
+                return $results;
+            });
+
+            return response()->json([
+                'message' => sprintf('Se importaron %d estudiantes exitosamente.', count($created)),
+                'total_importados' => count($created),
+                'data' => StudentResource::collection(collect($created)->each->load('curso')),
+            ], 201);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'Error al procesar la lista: ' . $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    private function normalizeDate(string $rawDate): string
+    {
+        $rawDate = trim($rawDate);
+
+        // Número serial de fecha de Excel (ej: 43966)
+        if (is_numeric($rawDate) && (float) $rawDate > 30000 && (float) $rawDate < 60000) {
+            $unixDate = ($rawDate - 25569) * 86400;
+            return gmdate('Y-m-d', (int) $unixDate);
         }
 
-        if (empty($studentsToInsert)) {
-            return response()->json(['message' => 'No se encontraron registros válidos de estudiantes para importar.'], 422);
+        // Formato DD/MM/AAAA o DD-MM-AAAA
+        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $rawDate, $m)) {
+            return sprintf('%04d-%02d-%02d', (int) $m[3], (int) $m[2], (int) $m[1]);
         }
 
-        $created = \Illuminate\Support\Facades\DB::transaction(function () use ($studentsToInsert) {
-            $results = [];
-            foreach ($studentsToInsert as $data) {
-                $results[] = Student::create($data);
-            }
-            return $results;
-        });
+        // Formato AAAA-MM-DD
+        if (preg_match('/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/', $rawDate, $m)) {
+            return sprintf('%04d-%02d-%02d', (int) $m[1], (int) $m[2], (int) $m[3]);
+        }
 
-        return response()->json([
-            'message' => sprintf('Se importaron %d estudiantes exitosamente.', count($created)),
-            'total_importados' => count($created),
-            'data' => StudentResource::collection(collect($created)->each->load('curso')),
-        ], 201);
+        $timestamp = strtotime($rawDate);
+        if ($timestamp && $timestamp < time()) {
+            return date('Y-m-d', $timestamp);
+        }
+
+        return '2020-01-01';
+    }
+
+    private function parseXlsxFile(string $path): array
+    {
+        if (! class_exists('\ZipArchive')) {
+            return [];
+        }
+
+        $zip = new \ZipArchive();
+        if ($zip->open($path) !== true) {
+            return [];
+        }
+
+        $sharedStrings = [];
+        $stringsXml = $zip->getFromName('xl/sharedStrings.xml');
+        if ($stringsXml) {
+            $xml = @simplexml_load_string($stringsXml);
+            if ($xml) {
+                foreach ($xml->si as $si) {
+                    $sharedStrings[] = (string) ($si->t ?? $si->r?->t ?? '');
+                }
+            }
+        }
+
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $rows = [];
+        if ($sheetXml) {
+            $xml = @simplexml_load_string($sheetXml);
+            if ($xml && isset($xml->sheetData->row)) {
+                foreach ($xml->sheetData->row as $row) {
+                    $cells = [];
+                    foreach ($row->c as $c) {
+                        $val = (string) $c->v;
+                        if ((string) $c['t'] === 's' && isset($sharedStrings[(int) $val])) {
+                            $val = $sharedStrings[(int) $val];
+                        }
+                        $cells[] = trim($val);
+                    }
+                    if (! empty(array_filter($cells, fn ($x) => $x !== ''))) {
+                        $rows[] = $cells;
+                    }
+                }
+            }
+        }
+        $zip->close();
+
+        return $rows;
     }
 }

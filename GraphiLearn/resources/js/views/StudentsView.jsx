@@ -142,14 +142,16 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
   };
 
   const downloadTemplate = () => {
-    const csvContent = "data:text/csv;charset=utf-8,Nombre,Apellido,Fecha_Nacimiento\nMateo,Camacho Perez,2020-05-15\nLuciana,Rojas Vaca,2020-08-22\nSofia,Vargas Arteaga,2020-03-10\nSantiago,Flores Condori,2020-08-14\n";
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = "\uFEFFNombre,Apellido,Fecha_Nacimiento\nMateo,Camacho Perez,2020-05-15\nLuciana,Rojas Vaca,2020-08-22\nSofia,Vargas Arteaga,2020-03-10\nSantiago,Flores Condori,2020-08-14\n";
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute("download", "plantilla_estudiantes_graphilearn.csv");
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handleExcelSubmit = async (e) => {
