@@ -158,4 +158,108 @@ class StudentController extends Controller
             'data' => new StudentResource($student->fresh('curso')),
         ]);
     }
+
+    /**
+     * Importación masiva de estudiantes para un curso (vía CSV o JSON).
+     *
+     * POST /api/v1/students/bulk
+     */
+    public function bulkStore(Request $request): JsonResponse
+    {
+        Gate::authorize('create', Student::class);
+
+        $user = $request->user();
+        $courseId = $request->input('id_curso');
+        abort_unless($courseId, 422, 'El curso es obligatorio.');
+
+        $course = Course::findOrFail($courseId);
+        if (! $course->active || ! $user->puedeAccederAlCurso($course)) {
+            return response()->json(['message' => 'No tiene permisos para asignar estudiantes a este curso.'], 403);
+        }
+
+        if ($user->esDocente() && (int) $course->id_docente !== (int) $user->id) {
+            return response()->json(['message' => 'No tiene permisos para asignar estudiantes a este curso.'], 403);
+        }
+
+        $studentsToInsert = [];
+
+        if ($request->hasFile('archivo')) {
+            $file = $request->file('archivo');
+            $path = $file->getRealPath();
+            $handle = fopen($path, 'r');
+            if ($handle === false) {
+                return response()->json(['message' => 'No fue posible leer el archivo CSV.'], 422);
+            }
+
+            $isHeader = true;
+            while (($row = fgetcsv($handle, 1000, ',')) !== false) {
+                if (count($row) === 1 && str_contains($row[0], ';')) {
+                    $row = str_getcsv($row[0], ';');
+                }
+
+                if ($isHeader) {
+                    $isHeader = false;
+                    continue;
+                }
+
+                if (empty($row[0])) {
+                    continue;
+                }
+
+                $nombre = trim($row[0]);
+                if (isset($row[2]) && ! empty(trim($row[2]))) {
+                    $nombre .= ' ' . trim($row[1]);
+                    $fechaNacimiento = trim($row[2]);
+                } else {
+                    $fechaNacimiento = isset($row[1]) ? trim($row[1]) : '2020-01-01';
+                }
+
+                if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $fechaNacimiento, $matches)) {
+                    $fechaNacimiento = sprintf('%04d-%02d-%02d', $matches[3], $matches[2], $matches[1]);
+                }
+
+                $studentsToInsert[] = [
+                    'nombre' => $nombre,
+                    'fecha_nacimiento' => $fechaNacimiento,
+                    'id_curso' => $course->id,
+                ];
+            }
+            fclose($handle);
+        } elseif ($request->has('estudiantes') && is_array($request->input('estudiantes'))) {
+            $data = $request->validate([
+                'id_curso' => ['required', 'integer', 'exists:courses,id'],
+                'estudiantes' => ['required', 'array', 'min:1'],
+                'estudiantes.*.nombre' => ['required', 'string', 'max:255'],
+                'estudiantes.*.fecha_nacimiento' => ['required', 'date', 'before:today'],
+            ]);
+
+            foreach ($data['estudiantes'] as $item) {
+                $studentsToInsert[] = [
+                    'nombre' => $item['nombre'],
+                    'fecha_nacimiento' => $item['fecha_nacimiento'],
+                    'id_curso' => $course->id,
+                ];
+            }
+        } else {
+            return response()->json(['message' => 'Debe adjuntar un archivo CSV o una lista de estudiantes.'], 422);
+        }
+
+        if (empty($studentsToInsert)) {
+            return response()->json(['message' => 'No se encontraron registros válidos de estudiantes para importar.'], 422);
+        }
+
+        $created = \Illuminate\Support\Facades\DB::transaction(function () use ($studentsToInsert) {
+            $results = [];
+            foreach ($studentsToInsert as $data) {
+                $results[] = Student::create($data);
+            }
+            return $results;
+        });
+
+        return response()->json([
+            'message' => sprintf('Se importaron %d estudiantes exitosamente.', count($created)),
+            'total_importados' => count($created),
+            'data' => StudentResource::collection(collect($created)->each->load('curso')),
+        ], 201);
+    }
 }

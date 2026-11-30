@@ -138,4 +138,39 @@ class AdminManagementTest extends TestCase
         $this->assertEquals($teacher->nombre, $courseData['docente']['nombre']);
         $this->assertEquals('2026', $courseData['gestion']);
     }
+
+    public function test_admin_can_bulk_import_students(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $admin = User::where('rol', 'administrador')->firstOrFail();
+        $course = Course::firstOrFail();
+
+        // 1. Bulk import vía JSON
+        $response = $this->actingAs($admin)->postJson('/api/v1/students/bulk', [
+            'id_curso'    => $course->id,
+            'estudiantes' => [
+                ['nombre' => 'Valentina Ríos', 'fecha_nacimiento' => '2020-02-14'],
+                ['nombre' => 'Lucas Méndez', 'fecha_nacimiento' => '2020-07-21'],
+            ],
+        ]);
+
+        $response->assertStatus(201);
+        $this->assertEquals(2, $response->json('total_importados'));
+        $this->assertDatabaseHas('students', ['nombre' => 'Valentina Ríos', 'id_curso' => $course->id]);
+        $this->assertDatabaseHas('students', ['nombre' => 'Lucas Méndez', 'id_curso' => $course->id]);
+
+        // 2. Bulk import vía archivo CSV simulado
+        $csvContent = "Nombre,Apellido,Fecha_Nacimiento\nJoaquin,Flores Pinto,2020-04-10\nCamila,Torrico Paz,15/09/2020\n";
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('alumnos.csv', $csvContent);
+
+        $csvResponse = $this->actingAs($admin)->post('/api/v1/students/bulk', [
+            'id_curso' => $course->id,
+            'archivo'  => $file,
+        ]);
+
+        $csvResponse->assertStatus(201);
+        $this->assertEquals(2, $csvResponse->json('total_importados'));
+        $this->assertDatabaseHas('students', ['nombre' => 'Joaquin Flores Pinto', 'id_curso' => $course->id]);
+        $this->assertDatabaseHas('students', ['nombre' => 'Camila Torrico Paz', 'id_curso' => $course->id]);
+    }
 }

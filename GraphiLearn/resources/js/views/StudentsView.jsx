@@ -13,7 +13,8 @@ import {
   GraduationCap,
   FileSpreadsheet,
   UploadCloud,
-  FileText
+  FileText,
+  Download
 } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import Modal from '../components/Modal';
@@ -30,13 +31,33 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
   const [selectedAdminCourse, setSelectedAdminCourse] = useState(null);
 
   // Excel Upload State
-  const [excelCourse, setExcelCourse] = useState('Kinder A (Nivel Inicial)');
+  const [excelCourseId, setExcelCourseId] = useState('');
   const [excelFile, setExcelFile] = useState(null);
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef(null);
 
+  const refreshStudents = async () => {
+    try {
+      const suffix = isAdmin ? '&include_inactive=1' : '';
+      const response = await axios.get(`/api/v1/students?per_page=50${suffix}`);
+      setStudents((response.data.data || []).map(s => ({
+        id: s.id,
+        firstName: s.nombre,
+        lastName: '',
+        birthDate: s.fecha_nacimiento,
+        courseName: s.curso?.nombre || '',
+        courseId: s.id_curso,
+        status: s.administrative_status || 'Activo'
+      })));
+    } catch (_) {}
+  };
+
   useEffect(() => {
-    axios.get('/api/v1/cursos').then(response => setCourses(response.data.data || [])).catch(() => setCourses([]));
+    axios.get('/api/v1/cursos').then(response => {
+      const list = response.data.data || [];
+      setCourses(list);
+      if (list.length > 0) setExcelCourseId(String(list[0].id));
+    }).catch(() => setCourses([]));
   }, []);
 
   useEffect(() => {
@@ -120,28 +141,47 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
     save();
   };
 
-  const handleExcelSubmit = (e) => {
+  const downloadTemplate = () => {
+    const csvContent = "data:text/csv;charset=utf-8,Nombre,Apellido,Fecha_Nacimiento\nMateo,Camacho Perez,2020-05-15\nLuciana,Rojas Vaca,2020-08-22\nSofia,Vargas Arteaga,2020-03-10\nSantiago,Flores Condori,2020-08-14\n";
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", "plantilla_estudiantes_graphilearn.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleExcelSubmit = async (e) => {
     e.preventDefault();
+    if (!excelCourseId) {
+      showFeedback('Por favor seleccione el curso de destino.', 'error');
+      return;
+    }
     if (!excelFile) {
-      showFeedback('Por favor seleccione un archivo Excel (.xlsx) o CSV.', 'error');
+      showFeedback('Por favor seleccione un archivo CSV (.csv) o Excel (.xlsx).', 'error');
       return;
     }
 
     setIsImporting(true);
-    setTimeout(() => {
-      // Simulación de importación masiva de curso
-      const importedStudents = [
-        { id: Date.now() + 1, firstName: 'Santiago', lastName: 'Flores Condori', courseName: excelCourse, birthDate: '2020-08-14', status: 'Activo' },
-        { id: Date.now() + 2, firstName: 'Micaela', lastName: 'Ortiz Salvatierra', courseName: excelCourse, birthDate: '2020-04-03', status: 'Activo' },
-        { id: Date.now() + 3, firstName: 'Gabriel', lastName: 'Navarro Rios', courseName: excelCourse, birthDate: '2020-10-19', status: 'Activo' },
-      ];
+    try {
+      const data = new FormData();
+      data.append('archivo', excelFile);
+      data.append('id_curso', excelCourseId);
 
-      setStudents(prev => [...importedStudents, ...prev]);
-      setIsImporting(false);
+      const res = await axios.post('/api/v1/students/bulk', data, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      await refreshStudents();
       setIsExcelModalOpen(false);
       setExcelFile(null);
-      showFeedback(`Se importaron exitosamente ${importedStudents.length} estudiantes al curso ${excelCourse}.`, 'success');
-    }, 800);
+      showFeedback(res.data?.message || 'Estudiantes importados exitosamente.', 'success');
+    } catch (err) {
+      showFeedback(err.response?.data?.message || 'Error al procesar el archivo de estudiantes.', 'error');
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const showFeedback = (message, type) => {
@@ -383,24 +423,37 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
               Seleccionar Curso Destino
             </label>
             <select
-              value={excelCourse}
-              onChange={(e) => setExcelCourse(e.target.value)}
+              value={excelCourseId}
+              onChange={(e) => setExcelCourseId(e.target.value)}
               className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
             >
-              <option value="Kinder A (Nivel Inicial)">Kinder A (Nivel Inicial) - Prof. Carlos Morales</option>
-              <option value="Pre-Kinder A (Nivel Inicial)">Pre-Kinder A (Nivel Inicial) - Prof. Carlos Morales</option>
-              <option value="Kinder B (Nivel Inicial)">Kinder B (Nivel Inicial) - Prof. Laura Gutiérrez</option>
+              <option value="">-- Seleccionar curso --</option>
+              {courses.map(c => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre} ({c.nivel}) {c.docente?.nombre ? `- ${c.docente.nombre}` : ''}
+                </option>
+              ))}
             </select>
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              Archivo Excel / CSV (.xlsx, .xls, .csv)
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                Archivo CSV o Excel (.csv, .xlsx, .xls)
+              </label>
+              <button
+                type="button"
+                onClick={downloadTemplate}
+                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 hover:underline"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Descargar plantilla CSV</span>
+              </button>
+            </div>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".xlsx,.xls,.csv"
+              accept=".csv,.xlsx,.xls"
               onChange={(e) => setExcelFile(e.target.files?.[0] || null)}
               className="hidden"
             />
@@ -417,16 +470,17 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
                 </div>
               ) : (
                 <div>
-                  <p className="text-sm font-bold text-slate-700">Haga clic para seleccionar archivo Excel</p>
+                  <p className="text-sm font-bold text-slate-700">Haga clic para seleccionar archivo CSV o Excel</p>
                   <p className="text-xs text-slate-600 mt-1">Formato: Nombre, Apellido, Fecha de Nacimiento (AAAA-MM-DD)</p>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-            <p className="font-bold text-slate-700 mb-0.5">Estructura recomendada:</p>
-            <p>Columna A: <code>Nombre</code> | Columna B: <code>Apellido</code> | Columna C: <code>Fecha_Nacimiento</code></p>
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+            <p className="font-bold text-slate-700">Estructura recomendada:</p>
+            <p>Columna A: <code>Nombre</code> | Columna B: <code>Apellido</code> | Columna C: <code>Fecha_Nacimiento (AAAA-MM-DD)</code></p>
+            <p className="text-[11px] text-slate-500">También acepta formato de fecha boliviano (DD/MM/AAAA).</p>
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
@@ -439,7 +493,7 @@ export default function StudentsView({ students, setStudents, isAdmin = false, o
             </button>
             <button
               type="submit"
-              disabled={isImporting || !excelFile}
+              disabled={isImporting || !excelFile || !excelCourseId}
               className="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md shadow-emerald-100 transition-all disabled:opacity-50"
             >
               {isImporting ? 'Importando alumnos...' : 'Importar Lista de Curso'}

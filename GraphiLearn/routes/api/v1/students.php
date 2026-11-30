@@ -19,6 +19,7 @@ Route::middleware(['auth:sanctum', 'role:docente,direccion,administrador'])->gro
 // Escritura: administrador y docente pueden crear, editar, eliminar y restaurar
 Route::middleware(['auth:sanctum', 'role:administrador,docente'])->group(function () {
     Route::post('students', [StudentController::class, 'store']);
+    Route::post('students/bulk', [StudentController::class, 'bulkStore']);
     Route::put('students/{student}', [StudentController::class, 'update']);
     Route::delete('students/{student}', [StudentController::class, 'destroy']);
     Route::patch('students/{student}/restore', [StudentController::class, 'restore']);
