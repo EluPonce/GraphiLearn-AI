@@ -4,7 +4,7 @@ use App\Http\Controllers\Api\V1\LegacyReadController;
 use Illuminate\Support\Facades\Route;
 
 // Read-only compatibility endpoints used by the currently deployed React client.
-Route::middleware(['auth:sanctum', 'role:docente,direccion'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:docente,direccion,administrador'])->group(function () {
     Route::get('actividades', [LegacyReadController::class, 'activities']);
     Route::get('actividades/{photoId}', [LegacyReadController::class, 'show']);
     Route::get('actividades/{photoId}/resultado', [LegacyReadController::class, 'result']);

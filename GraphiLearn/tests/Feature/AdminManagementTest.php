@@ -85,4 +85,57 @@ class AdminManagementTest extends TestCase
         $restoreResponse->assertOk();
         $this->assertDatabaseHas('students', ['id' => $studentId, 'deleted_at' => null]);
     }
+
+    public function test_admin_can_create_and_update_exercise(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $admin = User::where('rol', 'administrador')->firstOrFail();
+
+        // Crear ejercicio
+        $response = $this->actingAs($admin)->postJson('/api/v1/exercises', [
+            'nombre'      => 'Trazos en Ondas',
+            'tipo_trazo'  => 'linea',
+            'descripcion' => 'Ejercicio de motricidad fina ondulada.',
+        ]);
+
+        $response->assertStatus(201);
+        $this->assertDatabaseHas('exercises', ['nombre' => 'Trazos en Ondas', 'tipo_trazo' => 'linea']);
+
+        $exerciseId = $response->json('data.id');
+
+        // Actualizar ejercicio
+        $updateResponse = $this->actingAs($admin)->putJson("/api/v1/exercises/{$exerciseId}", [
+            'nombre'      => 'Trazos en Ondas Modificado',
+            'tipo_trazo'  => 'linea',
+            'descripcion' => 'Descripción actualizada.',
+            'activo'      => true,
+        ]);
+        $updateResponse->assertOk();
+        $this->assertDatabaseHas('exercises', ['id' => $exerciseId, 'nombre' => 'Trazos en Ondas Modificado']);
+    }
+
+    public function test_courses_index_returns_docente_data(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $admin = User::where('rol', 'administrador')->firstOrFail();
+        $teacher = User::where('rol', 'docente')->firstOrFail();
+
+        $course = Course::create([
+            'nombre'         => 'Pre-Kinder C',
+            'nivel'          => 'Inicial',
+            'gestion'        => '2026',
+            'id_docente'     => $teacher->id,
+            'institution_id' => $teacher->institution_id,
+            'active'         => true,
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/v1/cursos');
+        $response->assertOk();
+
+        $courseData = collect($response->json('data'))->firstWhere('id', $course->id);
+        $this->assertNotNull($courseData);
+        $this->assertNotNull($courseData['docente']);
+        $this->assertEquals($teacher->nombre, $courseData['docente']['nombre']);
+        $this->assertEquals('2026', $courseData['gestion']);
+    }
 }

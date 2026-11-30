@@ -9,12 +9,12 @@ class ExercisePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->esDocente() || $user->esDireccion();
+        return $user->esAdministrador() || $user->esDocente() || $user->esDireccion();
     }
 
     public function view(User $user, Exercise $exercise): bool
     {
-        return ($user->esDocente() || $user->esDireccion()) && $exercise->activo;
+        return $user->esAdministrador() || (($user->esDocente() || $user->esDireccion()) && $exercise->activo);
     }
 
     /**
@@ -22,7 +22,7 @@ class ExercisePolicy
      */
     public function create(User $user): bool
     {
-        return false;
+        return $user->esAdministrador() || $user->esDocente();
     }
 
     /**
@@ -30,16 +30,14 @@ class ExercisePolicy
      */
     public function update(User $user, Exercise $exercise): bool
     {
-        return false;
+        return $user->esAdministrador() || $user->esDocente();
     }
 
     /**
-     * Solo el administrador puede eliminar ejercicios.
-     * Además, un ejercicio con actividades no puede eliminarse
-     * (enforced via restrictOnDelete en BD y en el service).
+     * Solo el administrador puede desactivar ejercicios.
      */
     public function delete(User $user, Exercise $exercise): bool
     {
-        return false;
+        return $user->esAdministrador();
     }
 }

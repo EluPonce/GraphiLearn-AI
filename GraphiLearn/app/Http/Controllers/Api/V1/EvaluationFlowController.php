@@ -39,10 +39,21 @@ class EvaluationFlowController extends Controller
             $complete = $current ? $current->fotos()->select('id_estudiante')->where('estado', 'valorado')
                 ->groupBy('id_estudiante')->havingRaw('COUNT(DISTINCT id_ejercicio) = 4')->count() : 0;
             return [
-                'id' => $course->id, 'nombre' => $course->nombre, 'trimestre_actual' => $current?->trimestre,
-                'nivel' => $current?->nivel, 'estudiantes_completos' => $complete, 'total_estudiantes' => $total,
+                'id' => $course->id,
+                'nombre' => $course->nombre,
+                'trimestre_actual' => $current?->trimestre,
+                'nivel' => $current?->nivel ?? $course->nivel,
+                'gestion' => $course->gestion,
+                'estudiantes_completos' => $complete,
+                'total_estudiantes' => $total,
+                'estudiantes_count' => $total,
                 'evaluacion_id' => $current?->id,
-                'docente' => $course->docente ? ['id' => $course->docente->id, 'name' => $course->docente->name] : null,
+                'id_docente' => $course->id_docente,
+                'docente' => $course->docente ? [
+                    'id' => $course->docente->id,
+                    'nombre' => $course->docente->nombre,
+                    'correo' => $course->docente->correo,
+                ] : null,
                 'active' => $course->active,
             ];
         });
