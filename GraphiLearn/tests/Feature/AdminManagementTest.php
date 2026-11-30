@@ -172,5 +172,19 @@ class AdminManagementTest extends TestCase
         $this->assertEquals(2, $csvResponse->json('total_importados'));
         $this->assertDatabaseHas('students', ['nombre' => 'Joaquin Flores Pinto', 'id_curso' => $course->id]);
         $this->assertDatabaseHas('students', ['nombre' => 'Camila Torrico Paz', 'id_curso' => $course->id]);
+
+        // 3. Prueba con 4 columnas (con "Curso asignado" y nota al pie)
+        $userCsv = "Nombre,Apellido,Curso asignado,Fecha de nacimiento\nMateo,Rojas Vaca,Kinder A (Nivel Inicial),2020-03-12\nValentina,Gutiérrez Suárez,Kinder A (Nivel Inicial),2020-07-24\nSantiago,Mendoza Arce,Kinder A (Nivel Inicial),2020-10-05\nCamila,Flores Justiniano,Kinder A (Nivel Inicial),2021-01-18\nThiago,Paz Antelo,Kinder A (Nivel Inicial),2020-05-30\n,,,\nDatos ficticios de prueba para cargar en GraphiLearn AI (no corresponden a niños reales).,,,\n";
+        $userFile = \Illuminate\Http\UploadedFile::fake()->createWithContent('alumnos_kinder.csv', $userCsv);
+
+        $userCsvResponse = $this->actingAs($admin)->post('/api/v1/students/bulk', [
+            'id_curso' => $course->id,
+            'archivo'  => $userFile,
+        ]);
+
+        $userCsvResponse->assertStatus(201);
+        $this->assertEquals(5, $userCsvResponse->json('total_importados'));
+        $this->assertDatabaseHas('students', ['nombre' => 'Mateo Rojas Vaca', 'id_curso' => $course->id]);
+        $this->assertDatabaseHas('students', ['nombre' => 'Thiago Paz Antelo', 'id_curso' => $course->id]);
     }
 }

@@ -208,9 +208,24 @@ class StudentController extends Controller
                     }
                 }
 
-                // Omitir fila de cabecera si existe
+                $nameCol = 0;
+                $lastNameCol = 1;
+                $dateCol = null;
+
+                // Detectar cabecera y posiciones de columnas dinámicamente
                 if (! empty($rows) && preg_match('/nombre|alumno|estudiante/i', implode(' ', $rows[0]))) {
+                    $header = array_map(fn ($x) => strtolower(trim((string) $x)), $rows[0]);
                     array_shift($rows);
+
+                    foreach ($header as $idx => $colName) {
+                        if (str_contains($colName, 'nacimiento') || str_contains($colName, 'fecha')) {
+                            $dateCol = $idx;
+                        } elseif (str_contains($colName, 'apellido')) {
+                            $lastNameCol = $idx;
+                        } elseif (str_contains($colName, 'nombre') && ! str_contains($colName, 'curso')) {
+                            $nameCol = $idx;
+                        }
+                    }
                 }
 
                 foreach ($rows as $row) {
@@ -218,12 +233,34 @@ class StudentController extends Controller
                         continue;
                     }
 
-                    $nombre = trim($row[0]);
-                    if (isset($row[2]) && ! empty(trim($row[2]))) {
-                        $nombre .= ' ' . trim($row[1]);
-                        $rawDate = trim($row[2]);
+                    // Ignorar notas al pie como "Datos ficticios...", notas informativas o totales
+                    $firstCell = trim($row[0]);
+                    if (preg_match('/ficticio|nota|total|observaci|resumen/i', $firstCell) || mb_strlen($firstCell) > 80) {
+                        continue;
+                    }
+
+                    $nombre = trim($row[$nameCol] ?? '');
+                    if ($lastNameCol !== null && isset($row[$lastNameCol]) && ! empty(trim($row[$lastNameCol])) && $lastNameCol !== $nameCol) {
+                        $nombre .= ' ' . trim($row[$lastNameCol]);
+                    }
+
+                    // Determinar columna de fecha
+                    $rawDate = null;
+                    if ($dateCol !== null && isset($row[$dateCol])) {
+                        $rawDate = trim($row[$dateCol]);
                     } else {
-                        $rawDate = isset($row[1]) ? trim($row[1]) : '2020-01-01';
+                        // Buscar en reversa la primera celda con formato de fecha
+                        for ($i = count($row) - 1; $i >= 0; $i--) {
+                            $val = trim($row[$i]);
+                            if (preg_match('/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$|^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}$/', $val)) {
+                                $rawDate = $val;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (empty($rawDate)) {
+                        $rawDate = '2020-01-01';
                     }
 
                     $fechaNacimiento = $this->normalizeDate($rawDate);
