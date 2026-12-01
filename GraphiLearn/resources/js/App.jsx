@@ -54,7 +54,16 @@ export default function App() {
   }, []);
 
   // Current Navigation View
-  const [currentView, setCurrentView] = useState('courses');
+  const [currentView, setCurrentView] = useState(() => {
+    const saved = sessionStorage.getItem('user');
+    if (saved) {
+      try {
+        const u = JSON.parse(saved);
+        if (u.rol === 'administrador') return 'dashboard';
+      } catch (e) {}
+    }
+    return 'courses';
+  });
 
   // Initial Mock Data (Section 14: Datos de prueba requeridos)
   const [students, setStudents] = useState([]);
@@ -132,7 +141,7 @@ export default function App() {
     axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
     setCurrentUser(userData);
     setIsAuthenticated(true);
-    setCurrentView('courses');
+    setCurrentView(userData.rol === 'administrador' ? 'dashboard' : 'courses');
   };
 
   const handleLogout = async () => {
@@ -222,10 +231,14 @@ export default function App() {
               setCurrentView={setCurrentView}
               setSelectedActivity={setSelectedActivity}
               user={currentUser}
+              onOpenStudent={(studentId, course) => {
+                setEvaluationCourse(course || null);
+                openSheet(studentId, 'dashboard');
+              }}
             />
           )}
 
-          {['docente', 'direccion'].includes(currentUser?.rol) && currentView === 'reports' && (
+          {['docente', 'direccion', 'administrador'].includes(currentUser?.rol) && currentView === 'reports' && (
             <CourseReportView onOpenStudent={(estudiante, curso) => { setEvaluationCourse(curso); openSheet(estudiante.id_estudiante, 'reports'); }} />
           )}
           {/* Legado: informe por estudiante anterior al flujo de Evaluación (ya no se muestra). */}
@@ -255,14 +268,14 @@ export default function App() {
               )}
             />
           )}
-          {['docente', 'direccion'].includes(currentUser?.rol) && currentView === 'student-sheet' && sheetStudent && (
+          {['docente', 'direccion', 'administrador'].includes(currentUser?.rol) && currentView === 'student-sheet' && sheetStudent && (
             <StudentSheetView
               key={sheetStudent.id}
               studentId={sheetStudent.id}
-              rootLabel={sheetStudent.from === 'reports' ? 'Informes' : currentUser?.rol === 'direccion' ? 'Cursos' : 'Mis cursos'}
-              onBackRoot={() => setCurrentView(sheetStudent.from === 'reports' ? 'reports' : 'courses')}
+              rootLabel={sheetStudent.from === 'dashboard' ? 'Inicio' : sheetStudent.from === 'reports' ? 'Informes' : currentUser?.rol === 'direccion' ? 'Cursos' : 'Mis cursos'}
+              onBackRoot={() => setCurrentView(sheetStudent.from || (currentUser?.rol === 'administrador' ? 'dashboard' : 'courses'))}
               courseName={evaluationCourse?.nombre}
-              onBackCourse={sheetStudent.from === 'reports' ? undefined : () => setCurrentView(sheetStudent.from)}
+              onBackCourse={sheetStudent.from === 'reports' || sheetStudent.from === 'dashboard' ? undefined : () => setCurrentView(sheetStudent.from)}
             />
           )}
 

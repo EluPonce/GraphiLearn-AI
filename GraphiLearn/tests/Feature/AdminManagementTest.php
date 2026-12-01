@@ -187,4 +187,47 @@ class AdminManagementTest extends TestCase
         $this->assertDatabaseHas('students', ['nombre' => 'Mateo Rojas Vaca', 'id_curso' => $course->id]);
         $this->assertDatabaseHas('students', ['nombre' => 'Thiago Paz Antelo', 'id_curso' => $course->id]);
     }
+
+    public function test_admin_can_access_dashboard_with_institutional_metrics_and_alerts(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $admin = User::where('rol', 'administrador')->firstOrFail();
+
+        $response = $this->actingAs($admin)->getJson('/api/v1/dashboard');
+
+        $response->assertOk()
+            ->assertJsonStructure([
+                'rol',
+                'stats' => [
+                    'total_cursos',
+                    'total_estudiantes',
+                    'total_docentes',
+                    'total_valoraciones',
+                    'conteos' => ['S', 'ED', 'NA'],
+                    'porcentajes' => ['S', 'ED', 'NA'],
+                    'total_alertas',
+                ],
+                'alertas',
+                'cursos',
+            ]);
+    }
+
+    public function test_admin_can_access_reports_and_student_sheet(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $admin = User::where('rol', 'administrador')->firstOrFail();
+        $course = Course::firstOrFail();
+        $student = Student::where('id_curso', $course->id)->firstOrFail();
+
+        // Acceso al reporte del curso
+        $reportResponse = $this->actingAs($admin)->getJson("/api/v1/informes/curso/{$course->id}?trimestre=1");
+        $reportResponse->assertOk()
+            ->assertJsonPath('data.curso_id', $course->id)
+            ->assertJsonPath('data.trimestre', 1);
+
+        // Acceso a la ficha pedagógica del estudiante
+        $sheetResponse = $this->actingAs($admin)->getJson("/api/v1/estudiantes/{$student->id}/ficha");
+        $sheetResponse->assertOk()
+            ->assertJsonPath('data.estudiante.id', $student->id);
+    }
 }

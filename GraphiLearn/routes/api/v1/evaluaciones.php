@@ -10,10 +10,10 @@ Route::middleware(['auth:sanctum', 'role:docente,administrador'])->group(functio
     Route::put('evaluaciones/{evaluationId}/estudiantes/{studentId}/ejercicios/{exercise}/valoracion', [EvaluationFlowController::class, 'rate']);
 });
 
-Route::middleware(['auth:sanctum', 'role:docente,direccion'])->get('cursos/{courseId}/evaluaciones/{trimestre}', [EvaluationFlowController::class, 'grid']);
+Route::middleware(['auth:sanctum', 'role:docente,direccion,administrador'])->get('cursos/{courseId}/evaluaciones/{trimestre}', [EvaluationFlowController::class, 'grid']);
 
-// Lectura compartida: Dirección solo lee (la Policy limita a su institución).
-Route::middleware(['auth:sanctum', 'role:docente,direccion'])->group(function () {
+// Lectura compartida: Dirección y Administración leen informes y fichas pedagógicas.
+Route::middleware(['auth:sanctum', 'role:docente,direccion,administrador'])->group(function () {
     Route::get('informes/curso/{courseId}', [EvaluationFlowController::class, 'report']);
     Route::get('estudiantes/{studentId}/ficha', [EvaluationFlowController::class, 'studentSheet']);
     Route::get('fotos/{photoId}/etapas', [EvaluationFlowController::class, 'stages']);

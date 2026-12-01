@@ -1,19 +1,23 @@
 import React from 'react';
-import { FileText, GraduationCap, LogOut, UserCircle, Cpu, Users, UserCheck, Layers, CalendarCheck } from 'lucide-react';
+import { FileText, GraduationCap, LogOut, UserCircle, Cpu, Users, UserCheck, Layers, CalendarCheck, LayoutDashboard } from 'lucide-react';
 
 const teacherItems = [
+  { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
   { id: 'courses', label: 'Mis cursos', icon: GraduationCap },
   { id: 'reports', label: 'Informes', icon: FileText },
   { id: 'profile', label: 'Perfil', icon: UserCircle },
 ];
 
 const directionItems = [
+  { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
   { id: 'courses', label: 'Cursos', icon: GraduationCap },
   { id: 'reports', label: 'Informes', icon: FileText },
   { id: 'profile', label: 'Perfil', icon: UserCircle },
 ];
 
 const adminItems = [
+  { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
+  { id: 'reports', label: 'Informes y Alertas', icon: FileText },
   { id: 'courses', label: 'Cursos y Aulas', icon: GraduationCap },
   { id: 'teachers', label: 'Gestión de Docentes', icon: UserCheck },
   { id: 'students', label: 'Estudiantes', icon: Users },
@@ -30,7 +34,7 @@ export default function Sidebar({ currentView, setCurrentView, onLogout, user, i
   const menuItems = isDirection ? directionItems : isAdmin ? adminItems : teacherItems;
   const userName = user?.nombre || user?.name || 'Usuario';
   const userEmail = user?.correo || user?.email || '';
-  const roleLabel = isDirection ? 'Dirección · Solo lectura' : isAdmin ? 'Administración del Sistema' : 'Docente';
+  const roleLabel = isDirection ? 'Dirección · Seguimiento' : isAdmin ? 'Dirección General / Administración' : 'Docente';
   const activeView = currentView === 'student-profile' ? 'courses' : currentView;
 
   const handleSelectView = (id) => {
